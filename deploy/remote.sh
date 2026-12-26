@@ -8,6 +8,23 @@ SERVICE=tg-assistant
 
 command -v git >/dev/null 2>&1 || { export DEBIAN_FRONTEND=noninteractive; apt-get update -y >/dev/null && apt-get install -y git >/dev/null; }
 
+# Доступ к приватному репозиторию: у сервера свой ключ, его публичная часть — Deploy key в GitHub.
+if [ ! -f /root/.ssh/github_deploy ]; then
+  echo "==> генерирую deploy key для сервера"
+  mkdir -p /root/.ssh && chmod 700 /root/.ssh
+  ssh-keygen -q -t ed25519 -N "" -C "home-assistant-vps" -f /root/.ssh/github_deploy
+  grep -q "Host github.com" /root/.ssh/config 2>/dev/null || printf 'Host github.com\n  User git\n  IdentityFile /root/.ssh/github_deploy\n  IdentitiesOnly yes\n' >> /root/.ssh/config
+  ssh-keyscan -H github.com >> /root/.ssh/known_hosts 2>/dev/null || true
+fi
+if ! git ls-remote --exit-code "$REPO_URL" HEAD >/dev/null 2>&1; then
+  echo "!! Сервер ещё не имеет доступа к репозиторию. Добавьте эту строку как Deploy key"
+  echo "!! (GitHub -> репозиторий -> Settings -> Deploy keys -> Add, read-only) и запустите деплой снова:"
+  echo "!!"
+  echo "!!   $(cat /root/.ssh/github_deploy.pub)"
+  echo "!!"
+  exit 2
+fi
+
 if [ ! -d "$APP_DIR/.git" ]; then
   echo "==> clone $REPO_URL -> $APP_DIR"
   mkdir -p "$(dirname "$APP_DIR")"

@@ -12,9 +12,8 @@
    git push -u origin main
    ```
 2. Один раз скопируйте `.env` на сервер: `scp -i "$env:USERPROFILE\.ssh\home_assistant_ssh" .env root@<VPS_IP>:/root/.env`
-3. GitHub → Settings → **Deploy keys** → добавьте публичный ключ сервера (`~/.ssh/home_assistant_ssh.pub`, read-only), чтобы сервер мог делать `clone/pull`.
-4. Settings → **Secrets and actions → Actions**: `VPS_HOST` (= IP), `SSH_PRIVATE_KEY` (содержимое `~/.ssh/home_assistant_ssh` целиком), `REPO_URL` (`git@github.com:<you>/home-assistant.git`).
-5. Вкладка **Actions**: пайплайн запускается сам на каждый push в `main` (тесты → деплой) или кнопкой **Run workflow**. Первый запуск длинный (apt + runtime DSH), далее — секунды. Хотите ручное подтверждение деплоя — Settings → Environments → `production` → Required reviewers.
+3. Settings → **Secrets and actions → Actions**: `VPS_HOST` (= IP), `SSH_PRIVATE_KEY` (содержимое `~/.ssh/home_assistant_ssh` целиком), `REPO_URL` (`git@github.com:<you>/home-assistant.git`).
+4. Вкладка **Actions**: пайплайн запускается сам на каждый push в `main` (тесты → деплой) или кнопкой **Run workflow**. При первом запуске job `deploy` сгенерирует на сервере его собственный ключ и напечатает публичную часть — добавьте её в GitHub → Settings → **Deploy keys** (read-only) и перезапустите job (Re-run). Дальше деплой идёт сам; первый — длинный (apt + runtime DSH), остальные — секунды. Хотите ручное подтверждение — Settings → Environments → `production` → Required reviewers.
 
 ### Вариант B — скриптом с ПК, без GitLab
 (нужен и при деплое через GitHub, чтобы скопировать `.env`)
