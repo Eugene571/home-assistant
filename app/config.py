@@ -17,6 +17,10 @@ class Settings(BaseSettings):
 
     # Telegram
     telegram_bot_token: str = ""
+    # Если хостер режет Telegram: socks5://user:pass@host:port или http://host:port (нужен extra "proxy")
+    telegram_proxy: str | None = None
+    # Прокси для остальных исходящих (z.ai, поиск) — тот же или отдельный
+    https_proxy: str | None = None
     # NoDecode: не пытаться json.loads значение из .env — парсим "123,456" сами
     allowed_user_ids: Annotated[set[int], NoDecode] = set()
     group_chat_id: int | None = None
@@ -65,6 +69,11 @@ class Settings(BaseSettings):
     def _empty_to_none(cls, value: object) -> object:
         """Пустая строка в .env -> None."""
         return None if (isinstance(value, str) and not value.strip()) else value
+
+    @field_validator("telegram_proxy", "https_proxy", mode="before")
+    @classmethod
+    def _strip_proxy(cls, value: object) -> object:
+        return (value or "").strip() or None if isinstance(value, str) else value
 
     @field_validator("aliases", mode="before")
     @classmethod

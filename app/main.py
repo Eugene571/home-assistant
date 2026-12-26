@@ -8,6 +8,7 @@ from logging.handlers import RotatingFileHandler
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from pydantic import ValidationError
 
 from app.agent.harness import AgentHarness, HarnessUnavailable
 from app.agent.sessions import SessionStore
@@ -37,6 +38,20 @@ def _make_sender(bot: Bot, zone):
     return send
 
 
+def _make_bot(token: str, proxy: str | None) -> Bot:
+    """Без прокси — обычный Bot; с прокси — AiohttpSession(proxy=...) (для socks5 нужен пакет aiohttp-socks)."""
+    if not proxy:
+        return Bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    try:
+        from aiogram.client.session.aiohttp import AiohttpSession
+        session = AiohttpSession(proxy=proxy)
+    except ImportError as e:  # aiohttp-socks не установлен
+        raise SystemExit(f"TELEGRAM_PROXY={proxy!r} требует пакет aiohttp-socks: pip install -e '.[proxy]' ({e})") from e
+    except ValidationError as e:  # aiohttp без поддержки socks: "Only http proxies are allowed"
+        raise SystemExit(f"Прокси {proxy!r} не принят aiogram (для socks5 нужен aiohttp-socks): pip install -e '.[proxy]' ({e})") from e
+    return Bot(token, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+
+
 async def main() -> None:
     settings = Settings()
     settings.resolve_paths()
@@ -49,8 +64,11 @@ async def main() -> None:
     logging.getLogger("deepseek_harness.runtime").setLevel(logging.INFO)  # stderr рантайма dsh
     if not settings.telegram_bot_token:
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в .env")
+    if settings.https_proxy:
+        import os
+        os.environ["HTTPS_PROXY"] = os.environ["https_proxy"] = settings.https_proxy  # z.ai и поиск через прокси
 
-    bot = Bot(settings.telegram_bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot = _make_bot(settings.telegram_bot_token, settings.telegram_proxy)
     me = await bot.me()
     conn = connect(settings.db_path)
     zone = tz(settings.timezone)
@@ -90,7 +108,10 @@ async def main() -> None:
     if not settings.allowed_user_ids:
         log.warning("ALLOWED_USER_IDS пуст: никто не пройдёт allowlist (кроме /start в личке)")
     await bot.delete_webhook(drop_pending_updates=True)
-    log.info("Бот @%s запущен (id=%s); агент: %s; лог: %s", me.username, me.id, "включён" if agent_ok else "выключен", settings.log_file)
+    log.info(
+        "Бот @%s запущен (id=%s); агент: %s; лог: %s%s", me.username, me.id, "включён" if agent_ok else "выключен",
+        settings.log_file, f"; прокси {settings.telegram_proxy}" if settings.telegram_proxy else "",
+    )
     try:
         await dp.start_polling(bot)
     finally:

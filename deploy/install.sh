@@ -40,6 +40,7 @@ if ! .venv/bin/pip install -e ".[search]"; then
   echo "!! [search] (ddgs) не поставился на этой Python — ставлю без него; поиск переключите на tavily/brave или none"
   .venv/bin/pip install -e .
 fi
+if grep -qE '^TELEGRAM_PROXY=.+' .env 2>/dev/null; then .venv/bin/pip install -q -e ".[proxy]"; fi
 
 log ".env"
 if [ ! -f .env ]; then
