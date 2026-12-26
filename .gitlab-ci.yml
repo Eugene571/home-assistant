@@ -1,0 +1,29 @@
+# GitLab CI: тесты на каждый push, деплой на VPS — кнопкой (или автоматически, см. rules).
+#
+# Нужные переменные (Settings -> CI/CD -> Variables):
+#   VPS_HOST         = 79.174.85.163                       (Protected)
+#   SSH_PRIVATE_KEY  = приватный ключ для root@VPS         (Type: File, Protected)
+#   REPO_URL         = git@gitlab.com:<you>/home-assistant.git  — по нему сервер делает clone;
+#                     публичный ключ сервера добавить как Deploy key (Settings -> Repository -> Deploy keys)
+stages: [test, deploy]
+
+test:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - pip install -q pytest
+    - pytest -q
+
+deploy:
+  stage: deploy
+  image: alpine:3.20
+  needs: [test]
+  before_script:
+    - apk add --no-cache openssh-client bash
+    - chmod 600 "$SSH_PRIVATE_KEY"
+    - ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    - tr -d '\r' < deploy/remote.sh | ssh -i "$SSH_PRIVATE_KEY" "root@$VPS_HOST" "REPO_URL='$REPO_URL' bash -s"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual        # замените на on_success, чтобы деплоить после зелёных тестов без кнопки

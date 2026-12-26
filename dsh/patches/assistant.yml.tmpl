@@ -1,0 +1,61 @@
+# Генерируется в dsh/patches/generated/assistant.yml при старте бота (app/agent/harness.py).
+# Редактируйте этот шаблон. Подключается через DeepSeekHarness(patches=(...)) поверх слоёв профиля sdk.
+# Точные id строк профиля проверьте:  dsh --profile sdk --dump-config | grep -i "tool-bash"
+
+# 1. Модель z.ai (GLM) через адаптер pi-ai — та же настройка, что в профиле Desktop.
+#    Ключ читается из переменной окружения ZAI_API_KEY (её выставляет бот из .env).
+- id: llm-pi-ai
+  config:
+    providers:
+      zai:
+        apiKeyEnv: ZAI_API_KEY
+        models:
+          - id: glm-5.4
+            name: GLM-5.4
+            contextWindow: 1000000
+            maxTokens: 131072
+            input: [text, image]
+          - id: glm-5.3-flash
+            name: GLM-5.3-Flash
+            contextWindow: 1000000
+            maxTokens: 131072
+            input: [text, image]
+          - id: glm-5.2
+            name: GLM-5.2
+            contextWindow: 1000000
+            maxTokens: 131072
+            input: [text]
+
+# 2. Без shell из Telegram: у агента только файлы в workspace/ и MCP-инструменты.
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+
+# 3. Инструменты Telegram-ассистента — Python MCP-сервер (напоминания, веб-поиск).
+#    Агент видит их как mcp__tg__create_reminder, mcp__tg__web_search, ...
+- insert:
+    - id: tg-tools-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: tg
+        transport: stdio
+        command: '{{PYTHON}}'
+        args:
+          - '{{MCP_SERVER}}'
+        env:
+          ASSISTANT_DB: '{{DB_PATH}}'
+          ASSISTANT_DEFAULT_CHAT_ID: '{{DEFAULT_CHAT_ID}}'
+          ASSISTANT_TZ: '{{TZ}}'
+          SEARCH_PROVIDER: '{{SEARCH_PROVIDER}}'
+          SEARCH_API_KEY: '{{SEARCH_API_KEY}}'
+          PYTHONIOENCODING: utf-8
+        cwd: '{{PROJECT_ROOT}}'
+
+# 4. Персона агента — текст из dsh/persona/AGENTS.md (подключается плагином dsh-persona).
+- insert:
+    - id: persona
+      name: '@deepseek-ai/dsh-persona'
+      config:
+        prefix: |-
+          {{PERSONA}}
