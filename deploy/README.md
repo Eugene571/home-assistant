@@ -5,19 +5,19 @@
 * Сеть должна доставать `api.telegram.org`, `api.z.ai`, `pypi.org`.
 
 ## 2. Залить проект
-### Вариант A — через GitLab (рекомендуется)
-1. Репозиторий уже инициализирован (`main`). Создайте **приватный** проект на GitLab и запушьте:
+### Вариант A — через GitHub (рекомендуется)
+1. Репозиторий уже инициализирован (`main`). Создайте **приватный** репозиторий на GitHub и запушьте:
    ```powershell
-   git add -A; git commit -m "Telegram-ассистент на DSH SDK"
-   git remote add origin git@gitlab.com:<you>/home-assistant.git   # или https://gitlab.com/<you>/home-assistant.git
+   git remote add origin https://github.com/<you>/home-assistant.git
    git push -u origin main
    ```
 2. Один раз скопируйте `.env` на сервер: `scp -i "$env:USERPROFILE\.ssh\home_assistant_ssh" .env root@<VPS_IP>:/root/.env`
-3. В GitLab → Settings → **Repository → Deploy keys** добавьте публичный ключ сервера (`~/.ssh/home_assistant_ssh.pub`), чтобы сервер мог делать `clone/pull`.
-4. Settings → **CI/CD → Variables**: `VPS_HOST` (= IP), `SSH_PRIVATE_KEY` (Type **File**, Protected — содержимое `~/.ssh/home_assistant_ssh`), `REPO_URL` (SSH-адрес репозитория).
-5. CI/CD → Pipelines → Run pipeline → в job `deploy` нажмите ▶. Первый запуск длинный (apt + runtime DSH), далее — секунды. Хотите автодеплой — в `.gitlab-ci.yml` замените `when: manual` на `when: on_success`.
+3. GitHub → Settings → **Deploy keys** → добавьте публичный ключ сервера (`~/.ssh/home_assistant_ssh.pub`, read-only), чтобы сервер мог делать `clone/pull`.
+4. Settings → **Secrets and actions → Actions**: `VPS_HOST` (= IP), `SSH_PRIVATE_KEY` (содержимое `~/.ssh/home_assistant_ssh` целиком), `REPO_URL` (`git@github.com:<you>/home-assistant.git`).
+5. Вкладка **Actions**: пайплайн запускается сам на каждый push в `main` (тесты → деплой) или кнопкой **Run workflow**. Первый запуск длинный (apt + runtime DSH), далее — секунды. Хотите ручное подтверждение деплоя — Settings → Environments → `production` → Required reviewers.
 
 ### Вариант B — скриптом с ПК, без GitLab
+(нужен и при деплое через GitHub, чтобы скопировать `.env`)
 Самый простой путь — с ПК, одним скриптом (упакует, зальёт по SSH и запустит `install.sh`):
 ```powershell
 cd "C:\Users\eugen\OneDrive\Рабочий стол\home assistant"
