@@ -41,7 +41,8 @@ def parse_reminder(args: str | None, now: datetime, zone: ZoneInfo) -> tuple[dat
     s = (args or "").strip().replace("\u00a0", " ")
     if not s:
         raise ParseError(USAGE)
-    now = now.astimezone(zone)
+    # время без зоны считаем временем пользователя, а не системной зоны (на сервере это UTC)
+    now = now.replace(tzinfo=zone) if now.tzinfo is None else now.astimezone(zone)
 
     parts = s.split(maxsplit=1)
     tok, rest = parts[0], (parts[1].strip() if len(parts) > 1 else "")
