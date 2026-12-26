@@ -35,7 +35,11 @@ cd "$APP_DIR"
 log "venv и зависимости (SDK принесёт собственный рантайм dsh, Node не нужен)"
 python3 -m venv .venv
 .venv/bin/pip install --upgrade pip >/dev/null
-.venv/bin/pip install -e ".[search]"
+echo "Python: $(.venv/bin/python --version)"
+if ! .venv/bin/pip install -e ".[search]"; then
+  echo "!! [search] (ddgs) не поставился на этой Python — ставлю без него; поиск переключите на tavily/brave или none"
+  .venv/bin/pip install -e .
+fi
 
 log ".env"
 if [ ! -f .env ]; then
