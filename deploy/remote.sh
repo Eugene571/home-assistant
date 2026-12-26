@@ -46,7 +46,8 @@ git reset --hard origin/main
 if [ ! -d .venv ]; then
   bash deploy/install.sh       # первый раз: система, swap, venv, сервис (заодно чинит windows-пути в .env)
 fi
-.venv/bin/pip install -q -e ".[search]"
+.venv/bin/pip install -q -e ".[search]" || .venv/bin/pip install -q -e .
+grep -qE '^TELEGRAM_PROXY=.+' .env 2>/dev/null && .venv/bin/pip install -q -e ".[proxy]" || true
 
 if [ ! -f .env ]; then
   echo "!! Нет $APP_DIR/.env — скопируйте с ПК:  scp .env root@\$VPS_HOST:/root/.env  и запустите деплой снова"; exit 1
