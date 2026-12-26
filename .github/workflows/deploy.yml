@@ -44,6 +44,20 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           # ключ мог приехать с Windows-переносами (CRLF) — убираем \r и проверяем, что он читается
           printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/vps_key && chmod 600 ~/.ssh/vps_key
+          # ...или потерять переносы при вставке в веб-форму — восстанавливаем разметку OpenSSH-ключа
+          if ! ssh-keygen -l -f ~/.ssh/vps_key >/dev/null 2>&1; then
+            echo "ключ не читается ($(wc -l < ~/.ssh/vps_key) строк) — восстанавливаю переносы"
+            python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path.home() / ".ssh" / "vps_key"
+          s = p.read_text()
+          m = re.search(r"-----BEGIN OPENSSH PRIVATE KEY-----(.*?)-----END OPENSSH PRIVATE KEY-----", s, re.S)
+          if m:
+              body = re.sub(r"\s+", "", m.group(1))
+              lines = [body[i:i + 70] for i in range(0, len(body), 70)]
+              p.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END OPENSSH PRIVATE KEY-----\n")
+          PY
+          fi
           ssh-keygen -l -f ~/.ssh/vps_key
           ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
           tr -d '\r' < deploy/remote.sh | ssh -i ~/.ssh/vps_key "root@$VPS_HOST" "REPO_URL='$REPO_URL' bash -s"
