@@ -28,11 +28,27 @@ warp() { warp-cli --accept-tos "$@"; }
 warp registration new >/dev/null 2>&1 || true
 # warp-cli 2025+: `mode proxy`; старые версии: `set-mode proxy`
 warp mode proxy >/dev/null 2>&1 || warp set-mode proxy >/dev/null
-warp connect >/dev/null
 # переподключаться после рестарта сервера (новый и старый синтаксис)
 warp always-on on >/dev/null 2>&1 || warp set-always-on on >/dev/null 2>&1 || true
-sleep 3
+
+echo "==> подключение WARP (ждём до 40 с, пробуем WireGuard и MASQUE)"
+connected=""
+for proto in WireGuard MASQUE; do
+  warp tunnel protocol set "$proto" >/dev/null 2>&1 || warp set-tunnel-protocol "$proto" >/dev/null 2>&1 || true
+  warp connect >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do
+    sleep 2
+    if warp status 2>/dev/null | grep -qi "^Status update: Connected"; then connected="$proto"; break 2; fi
+  done
+done
 warp status || true
+if [ -z "$connected" ]; then
+  echo "!! WARP не подключился ни по одному протоколу. Последние строки демона:"
+  journalctl -u warp-svc -n 8 --no-pager || true
+  echo "!! Похоже, хостер блокирует туннельные протоколы. Варианты: тикет reg.ru, платный прокси, другая площадка."
+  exit 1
+fi
+echo "туннель: $proto"
 
 echo "==> проверка Telegram через прокси"
 code="$(curl -sS -m 15 -x "$PROXY" -o /dev/null -w '%{http_code}' https://api.telegram.org/ || true)"
