@@ -24,19 +24,22 @@ systemctl enable --now warp-svc >/dev/null 2>&1 || true
 sleep 2
 
 echo "==> регистрация и режим прокси"
-warp-cli --accept-tos registration new >/dev/null 2>&1 || true
-warp-cli --accept-tos set-mode proxy >/dev/null
-warp-cli --accept-tos connect >/dev/null
-warp-cli --accept-tos set-always-on on >/dev/null 2>&1 || true   # переподключаться после рестарта сервера
+warp() { warp-cli --accept-tos "$@"; }
+warp registration new >/dev/null 2>&1 || true
+# warp-cli 2025+: `mode proxy`; старые версии: `set-mode proxy`
+warp mode proxy >/dev/null 2>&1 || warp set-mode proxy >/dev/null
+warp connect >/dev/null
+# переподключаться после рестарта сервера (новый и старый синтаксис)
+warp always-on on >/dev/null 2>&1 || warp set-always-on on >/dev/null 2>&1 || true
 sleep 3
-warp-cli --accept-tos status || true
+warp status || true
 
 echo "==> проверка Telegram через прокси"
 code="$(curl -sS -m 15 -x "$PROXY" -o /dev/null -w '%{http_code}' https://api.telegram.org/ || true)"
 echo "api.telegram.org через WARP: HTTP ${code:-нет ответа}"
 if [ "$code" != "200" ]; then
-  echo "!! WARP не пробил блокировку. Отключаю прокси и выхожу; варианты: тикет reg.ru, платный прокси, другая площадка."
-  warp-cli --accept-tos disconnect >/dev/null 2>&1 || true
+echo "!! WARP не пробил блокировку. Отключаю прокси и выхожу; варианты: тикет reg.ru, платный прокси, другая площадка."
+  warp disconnect >/dev/null 2>&1 || true
   exit 1
 fi
 
