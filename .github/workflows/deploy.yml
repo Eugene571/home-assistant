@@ -11,8 +11,10 @@
 name: test-and-deploy
 
 on:
-  push:
-    branches: [main]
+  # Автозапуск на push временно выключен (работаем локально). Чтобы вернуть — раскомментируйте push.
+  # Ручной запуск — вкладка Actions -> test-and-deploy -> Run workflow.
+  # push:
+  #   branches: [main]
   workflow_dispatch:
 
 concurrency:
