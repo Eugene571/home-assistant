@@ -62,7 +62,8 @@ log "systemd: $SERVICE_NAME"
 id assistant >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin assistant
 chown -R assistant:assistant "$APP_DIR"
 sed "s#__APP_DIR__#$APP_DIR#g" deploy/tg-assistant.service > "/etc/systemd/system/$SERVICE_NAME.service"
-systemctl daemon-reload
+grep -qE '^MONITOR_CHAT_ID=.+' .env 2>/dev/null || echo "!! Для мониторинга добавьте в .env: MONITOR_CHAT_ID и MONITOR_TOPIC_ID (топик группы)"
+bash deploy/install_units.sh
 systemctl enable --now "$SERVICE_NAME"
 sleep 2
 systemctl --no-pager --lines=20 status "$SERVICE_NAME" || true

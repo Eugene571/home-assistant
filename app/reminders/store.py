@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Iterable
 from zoneinfo import ZoneInfo
 
@@ -25,6 +25,14 @@ class ReminderStore:
         return self.conn.execute(
             "SELECT * FROM reminders WHERE chat_id=? AND status='active' ORDER BY due_at", (int(chat_id),)
         ).fetchall()
+
+    def active_all(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM reminders WHERE status='active' ORDER BY due_at").fetchall()
+
+    def sent_since(self, delta: timedelta) -> int:
+        since = to_utc_iso(now_utc() - delta)
+        row = self.conn.execute("SELECT COUNT(*) AS n FROM reminders WHERE status='sent' AND sent_at >= ?", (since,)).fetchone()
+        return int(row["n"])
 
     def due(self, now: datetime) -> list[sqlite3.Row]:
         return self.conn.execute(

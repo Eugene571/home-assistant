@@ -6,6 +6,9 @@
 #   SSH_PRIVATE_KEY  = приватный ключ root@VPS (целиком, с последней строкой)
 #   REPO_URL         = git@github.com:<you>/home-assistant.git  — по нему сервер клонирует;
 #                     публичный ключ сервера добавьте как Deploy key (Settings -> Deploy keys)
+# Для уведомлений в топик мониторинга:
+#   TELEGRAM_BOT_TOKEN (secret), TELEGRAM_MONITOR_CHAT и TELEGRAM_MONITOR_TOPIC (variables),
+#   NOTIFY_SUCCESS=0 (variable) — если не нужны сообщения об успешном деплое.
 #
 # Чтобы деплой ждал ручного подтверждения: Settings -> Environments -> production -> Required reviewers.
 name: test-and-deploy
@@ -67,3 +70,50 @@ jobs:
           ssh-keygen -l -f ~/.ssh/vps_key
           ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
           tr -d '\r' < deploy/remote.sh | ssh -i ~/.ssh/vps_key "root@$VPS_HOST" "REPO_URL='$REPO_URL' bash -s"
+
+  notify:
+    runs-on: ubuntu-latest
+    needs: [test, deploy]
+    if: always()
+    steps:
+      - name: Telegram monitoring topic
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ vars.TELEGRAM_MONITOR_CHAT }}
+          TOPIC: ${{ vars.TELEGRAM_MONITOR_TOPIC }}
+          RESULT_TEST: ${{ needs.test.result }}
+          RESULT_DEPLOY: ${{ needs.deploy.result }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN: ${{ github.run_id }}
+          MSG: ${{ github.event.head_commit.message }}
+          SUCCESS_ON: ${{ vars.NOTIFY_SUCCESS }}
+        run: |
+          short="${SHA:0:7}"
+          url="https://github.com/$REPO/actions/runs/$RUN"
+          title="$(printf '%s' "$MSG" | head -1)"
+          if [ "$RESULT_TEST" = "failure" ]; then
+            text="🔴 <b>Тесты упали</b> — деплой не выполнялся\n<code>$REPO</code> ${short}: ${title}\n$url"
+          elif [ "$RESULT_DEPLOY" = "failure" ]; then
+            text="🔴 <b>Деплой не удался</b> — Добби может быть недоступен\n<code>$REPO</code> ${short}: ${title}\n$url"
+          elif [ "$RESULT_DEPLOY" = "cancelled" ]; then
+            text="🟡 Деплой ${short} отменён\n$url"
+          elif [ "$RESULT_DEPLOY" = "success" ]; then
+            [ "$SUCCESS_ON" = "0" ] && exit 0
+            text="✅ <b>Деплой ${short}</b> — Добби обновлён и перезапущен\n${title}"
+          else
+            exit 0
+          fi
+          python3 - "$TOKEN" "$CHAT" "$TOPIC" "$text" <<'PY'
+          import json, sys, urllib.request
+          token, chat, topic, text = sys.argv[1:5]
+          if not token or not chat:
+              print("monitoring vars not set, skip"); sys.exit(0)
+          p = {"chat_id": int(chat), "text": text.replace("\\n", "\n"), "parse_mode": "HTML", "disable_web_page_preview": True}
+          if topic and topic != "0":
+              p["message_thread_id"] = int(topic)
+          req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage",
+                                       data=json.dumps(p, ensure_ascii=False).encode("utf-8"),
+                                       headers={"Content-Type": "application/json"})
+          urllib.request.urlopen(req, timeout=15).read()
+          PY

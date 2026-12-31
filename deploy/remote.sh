@@ -55,6 +55,7 @@ fi
 chmod 600 .env || true
 chown -R assistant:assistant "$APP_DIR" 2>/dev/null || true
 
+bash deploy/install_units.sh   # юниты и таймеры мониторинга — актуальны после каждого деплоя
 systemctl restart "$SERVICE"
 sleep 4
 systemctl --no-pager --lines=15 status "$SERVICE" || true

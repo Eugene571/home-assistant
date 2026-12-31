@@ -18,6 +18,7 @@ from app.bot.outbound import md_to_html, send_long
 from app.config import Settings
 from app.context import Context
 from app.db import connect
+from app.monitor import Monitor
 from app.reminders.scheduler import ReminderScheduler
 from app.reminders.store import ReminderStore
 from app.timeutil import now_utc, tz
@@ -77,6 +78,7 @@ async def main() -> None:
     admission = Admission(settings.allowed_user_ids, settings.group_chat_id, me.id, me.username or "", settings.aliases)
 
     harness = AgentHarness(settings)
+    monitor = Monitor(settings, zone)
     agent_ok = False
     if settings.agent_enabled:
         try:
@@ -93,6 +95,7 @@ async def main() -> None:
         sessions=sessions,
         reminders=reminders,
         harness=harness,
+        monitor=monitor,
         zone=zone,
         started_at=now_utc(),
         bot_username=me.username or "",
@@ -100,6 +103,8 @@ async def main() -> None:
     )
     scheduler = ReminderScheduler(reminders, send=_make_sender(bot, zone))
     await scheduler.start()
+    await monitor.startup_report(bot)  # алерт, если прошлый процесс не завершился чисто
+    monitor.start_digest(bot, reminders)
 
     dp = Dispatcher()
     dp["ctx"] = ctx
@@ -115,9 +120,11 @@ async def main() -> None:
     try:
         await dp.start_polling(bot)
     finally:
+        monitor.stop_digest()
         await scheduler.stop()
         await harness.close()
         await bot.session.close()
+        monitor.mark_clean_shutdown()
 
 
 if __name__ == "__main__":

@@ -215,6 +215,7 @@ async def _run_agent(m: Message, ctx: Context, content) -> None:
                 )
             except asyncio.TimeoutError:
                 log.error("Агент не ответил за %d с (сессия %s) — освобождаю очередь", ctx.settings.agent_timeout, session_id)
+                await ctx.monitor.record_agent_error(m.bot, "timeout", f"чат {chat_id}")
                 await m.reply(
                     f"⚠️ Агент не ответил за {ctx.settings.agent_timeout // 60} мин — отпускаю очередь. "
                     "Попробуйте ещё раз или начните новый диалог: /new"
@@ -225,8 +226,10 @@ async def _run_agent(m: Message, ctx: Context, content) -> None:
                 return
             except Exception as e:  # noqa: BLE001
                 log.exception("Ошибка агента")
+                await ctx.monitor.record_agent_error(m.bot, "error")
                 await m.reply(f"⚠️ Ошибка при обращении к агенту ({type(e).__name__}). Подробности в логах.")
                 return
+        await ctx.monitor.record_agent_call()
         log.info("Агент ответил за %.1f с (finish=%s, %d симв.)", time.monotonic() - started, result.finish_reason, len(result.text))
 
     if result.finish_reason not in (None, "completed"):
@@ -240,9 +243,12 @@ async def _run_agent(m: Message, ctx: Context, content) -> None:
                 except ValueError:
                     pass
             until = f" Сброс примерно в {fmt_local(ctx.paused_until, ctx.zone, True)}." if ctx.paused_until else ""
+            if ctx.paused_until:
+                await ctx.monitor.record_agent_error(m.bot, "quota", f"сброс {fmt_local(ctx.paused_until, ctx.zone, True)}")
             await m.reply(f"⛔ Исчерпан лимит использования z.ai — Ответить не смог.{until} Команды работают.")
             return
         detail = f": {html.escape(result.error[:300])}" if result.error else ""
+        await ctx.monitor.record_agent_error(m.bot, "error")
         await m.reply(f"⚠️ Агент не закончил ответ (статус: {html.escape(str(result.finish_reason))}){detail}")
         return
     await send_long(m.bot, chat_id, md_to_html(result.text.strip() or "🤷 Пустой ответ."), reply_to=m.message_id, thread_id=tid or None)
@@ -261,6 +267,7 @@ async def on_text(m: Message, ctx: Context) -> None:
     if text.startswith("/"):
         await m.reply("Не знаю такую команду. Список — /help")
         return
+    ctx.monitor.record_message()
     await _run_agent(m, ctx, _header(m, ctx) + text)
 
 
@@ -345,4 +352,5 @@ async def _process_images(m: Message, ctx: Context, msgs: list[Message]) -> None
         await m.reply("⚠️ Не удалось получить изображения — попробуйте ещё раз или пришлите файлом.")
         return
     log.info("К агенту идёт %d изображ., подпись: %r", len(blocks) - 1, caption[:80])
+    ctx.monitor.record_message()
     await _run_agent(m, ctx, blocks)

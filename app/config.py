@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     aliases: Annotated[list[str], NoDecode] = Field(default=["добби"], validation_alias="BOT_ALIASES")
     # Как называть людей в заголовке сообщений агенту: "247176848:Женя,888919788:Имя"
     user_names: Annotated[dict[int, str], NoDecode] = {}
+    # Топик мониторинга (форум-группа): уведомления о сбоях, рестартах, ежедневная сводка
+    monitor_chat_id: int | None = None
+    monitor_topic_id: int | None = None
 
     # Модель
     zai_api_key: str = ""
@@ -64,7 +67,7 @@ class Settings(BaseSettings):
             return {int(x) for x in value.replace(";", ",").split(",") if x.strip()}
         return value
 
-    @field_validator("group_chat_id", "default_chat_id", mode="before")
+    @field_validator("group_chat_id", "default_chat_id", "monitor_chat_id", "monitor_topic_id", mode="before")
     @classmethod
     def _empty_to_none(cls, value: object) -> object:
         """Пустая строка в .env -> None."""

@@ -1,0 +1,7 @@
+[Unit]
+Description=Home assistant: health check (service, disk, RAM, Telegram pin)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/home-assistant/deploy/health_check.sh

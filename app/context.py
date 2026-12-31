@@ -10,6 +10,7 @@ from app.agent.harness import AgentHarness
 from app.agent.sessions import SessionStore
 from app.bot.admission import Admission
 from app.config import Settings
+from app.monitor import Monitor
 from app.reminders.store import ReminderStore
 
 
@@ -20,6 +21,7 @@ class Context:
     sessions: SessionStore
     reminders: ReminderStore
     harness: AgentHarness
+    monitor: Monitor
     zone: ZoneInfo
     started_at: datetime
     bot_username: str

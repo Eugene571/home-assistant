@@ -13,6 +13,7 @@ Environment=DSH_HOME=__APP_DIR__/dsh-home
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONIOENCODING=utf-8
 ExecStart=__APP_DIR__/.venv/bin/python -m app.main
+OnFailure=tg-assistant-alert.service
 Restart=always
 RestartSec=5
 KillSignal=SIGINT

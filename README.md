@@ -76,6 +76,15 @@ pip install -e ".[dev]" && pytest
 * `python scripts/dump_session.py <dsh-home>/sessions/**/session.v4.jsonl.zstd --tail 60` — компактная timeline журнала сессии DSH: ходы, вызовы инструментов, ошибки (например, квота z.ai `429 QUOTA`).
 * При исчерпании квоты z.ai (лимит на 5 часов) бот сам объясняет причину и до сброса не дёргает модель; команды `/remind` продолжают работать.
 
+## Мониторинг
+Уведомления идут в отдельный топик группы (`MONITOR_CHAT_ID`, `MONITOR_TOPIC_ID` в `.env`):
+* **CI**: job `notify` в GitHub Actions — 🔴 тесты упали / 🔴 деплой не удался / 🟡 отменён / ✅ деплой прошёл (успех отключается variable `NOTIFY_SUCCESS=0`). Нужны secret `TELEGRAM_BOT_TOKEN` и variables `TELEGRAM_MONITOR_CHAT`, `TELEGRAM_MONITOR_TOPIC`.
+* **Краш и рестарт**: при старте бот проверяет маркер чистого завершения (`data/running.marker`) — если прошлый процесс убит, шлёт алерт с хвостом лога. Если сервис упал и не перезапустился (restart limit), systemd `OnFailure=` вызывает `deploy/alert-failure.sh`.
+* **Здоровье сервера** каждые 10 мин (`tg-health-check.timer`, `deploy/health_check.sh`): сервис `active`, диск < 85 %, RAM > 150 МБ, закреплённый IP Telegram отвечает. Алерт только при смене состояния.
+* **События агента**: таймаут ответа и исчерпание квоты z.ai (с cooldown 30 мин).
+* **Ежедневная сводка в 09:00**: uptime, сообщения и вызовы агента, ошибки/таймауты, доставленные напоминания, диск и RAM.
+* Ручная отправка в топик с сервера: `bash /opt/home-assistant/deploy/alert.sh "текст"`.
+
 ## Раскладка
 ```
 app/          бот и логика: config, db, timeutil, bot/ (admission, handlers, outbound, typing), agent/ (harness, sessions), reminders/ (parse, store, scheduler)
