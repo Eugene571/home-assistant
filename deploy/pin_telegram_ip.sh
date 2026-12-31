@@ -22,7 +22,7 @@ fi
 echo "=== выбран $pick ==="
 
 cp /etc/hosts "/etc/hosts.bak.$(date +%Y%m%d-%H%M%S)"
-sed -i "\#$MARK#d; s#^[0-9.]*[[:space:]]\+$HOSTNAME_TG\([[:space:]]\|\$\)#" /etc/hosts   # снять прежнее закрепление
+sed -i '/api\.telegram\.org/d' /etc/hosts   # снять прежнее закрепление (других упоминаний в hosts нет)
 printf '%-16s %s %s\n' "$pick" "$HOSTNAME_TG" "$MARK" >> /etc/hosts
 echo "-- /etc/hosts:"; grep -n "$HOSTNAME_TG" /etc/hosts
 
