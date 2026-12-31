@@ -68,5 +68,11 @@ ssh -L 3080:127.0.0.1:3080 root@<VPS_IP>   # на своём ПК
 cd /opt/home-assistant && git pull && .venv/bin/pip install -e ".[search]" && systemctl restart tg-assistant
 ```
 
+## Блокировка Telegram хостером (reg.ru)
+Сети reg.ru режут исходящие к диапазонам Telegram на своём пограничном маршрутизаторе (трассировка обрывается на хопе `195.22.214.135` с `!H`), но фильтр неполный: `149.154.167.220:443` пропускает — там настоящий Bot API (сертификат `CN=api.telegram.org`).
+* Диагностика: `bash deploy/check_telegram.sh` (DNS, файрвол, TCP по IP, трассировка) и `bash deploy/check_telegram2.sh` (TLS/HTTPS к кандидатам).
+* Обход: `bash deploy/pin_telegram_ip.sh` — подбирает рабочий IP, закрепляет в `/etc/hosts` (бэкоп в `/etc/hosts.bak.*`), перезапускает бота и ставит таймер `tg-pin-check.timer` (проверка раз в сутки и после загрузки; если IP умрёт — подберёт другой).
+* Если ни один IP не отвечает: тикет в reg.ru, прокси (`TELEGRAM_PROXY` в `.env`), или другая площадка.
+
 ## Бэкапы
 `/opt/home-assistant/.env`, `data/` (SQLite), `dsh-home/` (сессии JSONL, профиль), `workspace/` (память агента).
