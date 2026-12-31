@@ -23,6 +23,7 @@ class AgentResult:
     text: str
     finish_reason: str | None
     error: str | None = None  # текст ошибки из turn/end (например, квота провайдера)
+    usage_total: int = 0  # суммарно токенов за этот вызов (вход+выход, по событиям хода)
 
     @property
     def ok(self) -> bool:
@@ -132,11 +133,13 @@ class AgentHarness:
             else:
                 self._sessions[session_id] = self._h.start_session(session_id)
         finish = getattr(result, "finish_reason", None)
+        usage_in, usage_out, usage_total = _usage_from_events(getattr(result, "events", None))
         return AgentResult(
             session_id=str(getattr(result, "session_id", None) or session_id),
             text=str(getattr(result, "final_response", "") or ""),
             finish_reason=str(finish) if finish is not None else None,
             error=_turn_error(getattr(result, "events", None)),
+            usage_total=usage_total,
         )
 
     def _route(self, session_id: str, is_new: bool):
@@ -181,3 +184,21 @@ def _turn_error(events) -> str | None:
             if err:
                 message = str(err.get("message") if isinstance(err, dict) else err)
     return message
+
+
+def _usage_from_events(events) -> tuple[int, int, int]:
+    """Сумма TokenUsage по assistant/message этого интервала (дикты или объекты)."""
+    total_in = total_out = total = 0
+    for ev in events or []:
+        kind = ev.get("type") if isinstance(ev, dict) else getattr(ev, "type", None)
+        if kind != "assistant/message":
+            continue
+        data = ev.get("data") if isinstance(ev, dict) else getattr(ev, "data", None)
+        usage = (data or {}).get("usage") if isinstance(data, dict) else getattr(data, "usage", None)
+        if not usage:
+            continue
+        get = usage.get if isinstance(usage, dict) else (lambda k, u=usage: getattr(u, k, 0) or 0)
+        total_in += int(get("inputTokens") or 0)
+        total_out += int(get("outputTokens") or 0)
+        total += int(get("totalTokens") or (get("inputTokens") or 0) + (get("outputTokens") or 0))
+    return total_in, total_out, total

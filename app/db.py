@@ -27,6 +27,20 @@ CREATE TABLE IF NOT EXISTS reminders (
   sent_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(status, due_at);
+
+CREATE TABLE IF NOT EXISTS usage (
+  ts     TEXT NOT NULL,           -- ISO UTC
+  input  INTEGER NOT NULL DEFAULT 0,
+  output INTEGER NOT NULL DEFAULT 0,
+  total  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_usage_ts ON usage(ts);
+
+CREATE TABLE IF NOT EXISTS quota_calib (
+  kind  TEXT PRIMARY KEY,          -- '5h' | '7d'
+  total INTEGER NOT NULL,          -- потребление окна в момент 429 = лимит
+  ts    TEXT NOT NULL
+);
 """
 
 

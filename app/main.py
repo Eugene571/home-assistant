@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from app.agent.harness import AgentHarness, HarnessUnavailable
 from app.agent.sessions import SessionStore
+from app.agent.usage import UsageStore
 from app.bot.admission import Admission
 from app.bot.handlers import router
 from app.bot.outbound import md_to_html, send_long
@@ -75,6 +76,7 @@ async def main() -> None:
     zone = tz(settings.timezone)
     sessions = SessionStore(conn)
     reminders = ReminderStore(conn)
+    usage = UsageStore(conn)
     admission = Admission(settings.allowed_user_ids, settings.group_chat_id, me.id, me.username or "", settings.aliases)
 
     harness = AgentHarness(settings)
@@ -94,6 +96,7 @@ async def main() -> None:
         admission=admission,
         sessions=sessions,
         reminders=reminders,
+        usage=usage,
         harness=harness,
         monitor=monitor,
         zone=zone,

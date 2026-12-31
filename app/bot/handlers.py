@@ -34,6 +34,7 @@ HELP = (
     "/new — начать новый диалог (общий для чата)\n"
     "/remind &lt;когда&gt; &lt;текст&gt; — напомнить: 15:00, 1h30m, завтра 9:00, вт 10:00\n"
     "/reminders — список напоминаний\n"
+    "/quota — остаток квоты z.ai (5-часовое окно и 7 дней)\n"
     "/cancel &lt;№ или слово из текста&gt; — отменить напоминание\n"
     "/status — состояние бота\n\n"
     "Всё остальное — просто напишите боту (можно приложить картинки). В группе он отвечает на команды, "
@@ -138,6 +139,32 @@ async def cmd_status(m: Message, ctx: Context) -> None:
     )
 
 
+@router.message(Command("quota"))
+async def cmd_quota(m: Message, ctx: Context) -> None:
+    """Остаток квоты z.ai: локальный учёт токенов за окна + калибровка лимита по 429."""
+    if not ctx.admission.decide(m).allowed:
+        return
+    from datetime import timedelta
+
+    def fmt(n: int) -> str:
+        return f"{n:,}".replace(",", " ")
+
+    lines = ["📈 <b>Квота z.ai (учёт по токенам)</b>"]
+    for label, kind, delta in (("5-часовое окно", "5h", timedelta(hours=5)), ("7 дней", "7d", timedelta(days=7))):
+        used = ctx.usage.tokens_since(delta)
+        limit = ctx.usage.calibrated(kind)
+        if limit:
+            left, pct = max(0, limit - used), 100 * max(0, limit - used) // limit
+            filled = min(10, 10 * used // max(1, limit))
+            lines.append(f"• {label}: {fmt(used)} / ~{fmt(limit)} ток\n  {'▰' * filled}{'▱' * (10 - filled)} осталось ~{pct}%")
+        else:
+            lines.append(f"• {label}: {fmt(used)} ток (лимит появится после первого исчерпания)")
+    if ctx.paused_until:
+        lines.append(f"⛔ Лимит исчерпан, сброс ~{fmt_local(ctx.paused_until, ctx.zone, True)}")
+    lines.append("<i>приближение: точные лимиты провайдер не публикует — калибруем по факту 429</i>")
+    await m.reply("\n".join(lines))
+
+
 @router.message(Command("remind"))
 async def cmd_remind(m: Message, command: CommandObject, ctx: Context) -> None:
     if not ctx.admission.decide(m).allowed:
@@ -236,6 +263,8 @@ async def _run_agent(m: Message, ctx: Context, content) -> None:
                 await m.reply(f"⚠️ Ошибка при обращении к агенту ({type(e).__name__}). Подробности в логах.")
                 return
         await ctx.monitor.record_agent_call()
+        if result.usage_total:
+            ctx.usage.record(0, 0, result.usage_total)
         log.info("Агент ответил за %.1f с (finish=%s, %d симв.)", time.monotonic() - started, result.finish_reason, len(result.text))
 
     if result.finish_reason not in (None, "completed"):
@@ -251,6 +280,13 @@ async def _run_agent(m: Message, ctx: Context, content) -> None:
             until = f" Сброс примерно в {fmt_local(ctx.paused_until, ctx.zone, True)}." if ctx.paused_until else ""
             if ctx.paused_until:
                 await ctx.monitor.record_agent_error(m.bot, "quota", f"сброс {fmt_local(ctx.paused_until, ctx.zone, True)}")
+            from datetime import timedelta
+
+            ctx.usage.note_limit_hit(
+                result.error or "",
+                ctx.usage.tokens_since(timedelta(hours=5)),
+                ctx.usage.tokens_since(timedelta(days=7)),
+            )
             await m.reply(f"⛔ Исчерпан лимит использования z.ai — Ответить не смог.{until} Команды работают.")
             return
         detail = f": {html.escape(result.error[:300])}" if result.error else ""

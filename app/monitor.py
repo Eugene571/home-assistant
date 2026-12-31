@@ -147,15 +147,15 @@ class Monitor:
 
     # --- ежедневная сводка ---
 
-    def start_digest(self, bot: "Bot", reminders: "ReminderStore") -> None:
-        self._digest_task = asyncio.create_task(self._digest_loop(bot, reminders))
+    def start_digest(self, bot: "Bot", reminders: "ReminderStore", usage=None) -> None:
+        self._digest_task = asyncio.create_task(self._digest_loop(bot, reminders, usage))
 
     def stop_digest(self) -> None:
         if self._digest_task:
             self._digest_task.cancel()
             self._digest_task = None
 
-    async def _digest_loop(self, bot: "Bot", reminders: "ReminderStore") -> None:
+    async def _digest_loop(self, bot: "Bot", reminders: "ReminderStore", usage=None) -> None:
         while True:
             now = datetime.now(self.zone)
             target = now.replace(hour=DIGEST_HOUR, minute=0, second=0, microsecond=0)
@@ -163,19 +163,25 @@ class Monitor:
                 target += timedelta(days=1)
             await asyncio.sleep((target - now).total_seconds())
             try:
-                await self.send(bot, await self.digest(reminders))
+                await self.send(bot, await self.digest(reminders, usage))
             except Exception:  # noqa: BLE001
                 log.exception("Ошибка сводки")
 
-    async def digest(self, reminders: "ReminderStore") -> str:
+    async def digest(self, reminders: "ReminderStore", usage=None) -> str:
         c = self.counters
         day = (datetime.now(self.zone) - timedelta(days=1)).strftime("%d.%m")
         parts = [
             f"📊 <b>Сводка Добби за {day}</b>",
             f"• Uptime: {format_uptime(time.monotonic() - self.started_at)}; сообщений: {c.messages}; вызовов агента: {c.agent_calls}",
             f"• Ошибки агента: {c.agent_errors}; таймауты: {c.agent_timeouts}; паузы по квоте: {c.quota_pauses}",
-            f"• Напоминаний доставлено за сутки: {reminders.sent_since(timedelta(days=1))}; активных: {len(reminders.active_all())}",
         ]
+        if usage is not None:
+            parts.append(
+                f"• Квота z.ai: 5ч {usage.tokens_since(timedelta(hours=5)):,} ток; 7д {usage.tokens_since(timedelta(days=7)):,} ток"
+            )
+        parts.append(
+            f"• Напоминаний доставлено за сутки: {reminders.sent_since(timedelta(days=1))}; активных: {len(reminders.active_all())}"
+        )
         extra = " • ".join(x for x in (disk_info(self.s.project_root), mem_info()) if x)
         if extra:
             parts.append(f"• {extra}")

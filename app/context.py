@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from app.agent.harness import AgentHarness
 from app.agent.sessions import SessionStore
+from app.agent.usage import UsageStore
 from app.bot.admission import Admission
 from app.config import Settings
 from app.monitor import Monitor
@@ -21,6 +22,7 @@ class Context:
     sessions: SessionStore
     reminders: ReminderStore
     harness: AgentHarness
+    usage: UsageStore
     monitor: Monitor
     zone: ZoneInfo
     started_at: datetime
