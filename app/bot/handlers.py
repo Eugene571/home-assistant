@@ -69,6 +69,12 @@ def _uptime(seconds: float) -> str:
 
 async def _admit(m: Message, ctx: Context) -> tuple[bool, bool]:
     """Допуск сообщения. Возвращает (allowed, addressed); при «чужом» чате подсказывает id."""
+    if (
+        ctx.settings.monitor_topic_id
+        and m.message_thread_id == ctx.settings.monitor_topic_id
+        and not (m.text or "").startswith("/")
+    ):
+        return False, False  # служебный топик мониторинга — только уведомления бота
     decision = ctx.admission.decide(m)
     log.info(
         "Сообщение chat=%s thread=%s user=%s allowed=%s addressed=%s %s",
