@@ -7,7 +7,7 @@
 #   REPO_URL         = git@github.com:<you>/home-assistant.git  — по нему сервер клонирует;
 #                     публичный ключ сервера добавьте как Deploy key (Settings -> Deploy keys)
 # Для уведомлений в топик мониторинга:
-#   TELEGRAM_BOT_TOKEN (secret), TELEGRAM_MONITOR_CHAT и TELEGRAM_MONITOR_TOPIC (variables),
+#   секреты TELEGRAM_BOT_TOKEN, TELEGRAM_MONITOR_CHAT, TELEGRAM_MONITOR_TOPIC;
 #   NOTIFY_SUCCESS=0 (variable) — если не нужны сообщения об успешном деплое.
 #
 # Чтобы деплой ждал ручного подтверждения: Settings -> Environments -> production -> Required reviewers.
@@ -79,8 +79,8 @@ jobs:
       - name: Telegram monitoring topic
         env:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT: ${{ vars.TELEGRAM_MONITOR_CHAT }}
-          TOPIC: ${{ vars.TELEGRAM_MONITOR_TOPIC }}
+          CHAT: ${{ secrets.TELEGRAM_MONITOR_CHAT }}
+          TOPIC: ${{ secrets.TELEGRAM_MONITOR_TOPIC }}
           RESULT_TEST: ${{ needs.test.result }}
           RESULT_DEPLOY: ${{ needs.deploy.result }}
           REPO: ${{ github.repository }}

@@ -16,7 +16,7 @@
 
 Секреты/variables репозитория (Settings → Secrets and actions):
 * secret `VPS_HOST` = IP; `SSH_PRIVATE_KEY` = приватный ключ деплой-пользователя; `REPO_URL` = `git@github.com:Eugene571/home-assistant.git`.
-* secret `TELEGRAM_BOT_TOKEN` (токен бота для уведомлений CI); variables `TELEGRAM_MONITOR_CHAT`, `TELEGRAM_MONITOR_TOPIC` (топик monitoring); optional variable `NOTIFY_SUCCESS=0` — без ✅-сообщений.
+* secret `TELEGRAM_BOT_TOKEN` (токен бота для уведомлений CI); secrets `TELEGRAM_MONITOR_CHAT`, `TELEGRAM_MONITOR_TOPIC` (топик monitoring); optional variable `NOTIFY_SUCCESS=0` — без ✅-сообщений.
 * Доступ сервера к приватному репо — **Deploy key** (`home-assistant-vps`, read-only); ключ генерируется сам при первом деплое (`deploy/remote.sh` печатает публичную часть).
 
 Что делает `remote.sh` на сервере: clone (первый раз) → `git reset --hard origin/main` → `pip install -e ".[search]"` (extra `[proxy]` при наличии `TELEGRAM_PROXY` в `.env`) → `install_units.sh` → `systemctl restart tg-assistant` → status. `.env` на сервере деплой **не трогает**.
