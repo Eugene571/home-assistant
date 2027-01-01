@@ -1,78 +1,63 @@
-# Деплой на VPS (reg.ru, KVM, Ubuntu 24.04 LTS)
+# Эксплуатация: VPS reg.ru, деплой, мониторинг
 
-## 1. Заказать сервер
-* KVM, 1–2 vCPU, **2 ГБ RAM**, 20 ГБ SSD, Ubuntu 24.04 LTS.
-* Сеть должна доставать `api.telegram.org`, `api.z.ai`, `pypi.org`.
+Текущее состояние: сервер работает, бот 24/7, автодеплой через GitHub Actions включён.
 
-## 2. Залить проект
-### Вариант A — через GitHub (рекомендуется)
-1. Репозиторий уже инициализирован (`main`). Создайте **приватный** репозиторий на GitHub и запушьте:
-   ```powershell
-   git remote add origin https://github.com/<you>/home-assistant.git
-   git push -u origin main
-   ```
-2. Один раз скопируйте `.env` на сервер: `scp -i "$env:USERPROFILE\.ssh\home_assistant_ssh" .env root@<VPS_IP>:/root/.env`
-3. Settings → **Secrets and actions → Actions**: `VPS_HOST` (= IP), `SSH_PRIVATE_KEY` (содержимое `~/.ssh/home_assistant_ssh` целиком), `REPO_URL` (`git@github.com:<you>/home-assistant.git`).
-4. Вкладка **Actions**: пайплайн запускается сам на каждый push в `main` (тесты → деплой) или кнопкой **Run workflow**. При первом запуске job `deploy` сгенерирует на сервере его собственный ключ и напечатает публичную часть — добавьте её в GitHub → Settings → **Deploy keys** (read-only) и перезапустите job (Re-run). Дальше деплой идёт сам; первый — длинный (apt + runtime DSH), остальные — секунды. Хотите ручное подтверждение — Settings → Environments → `production` → Required reviewers.
+## Факты о сервере
 
-### Вариант B — скриптом с ПК, без GitLab
-(нужен и при деплое через GitHub, чтобы скопировать `.env`)
-Самый простой путь — с ПК, одним скриптом (упакует, зальёт по SSH и запустит `install.sh`):
-```powershell
-cd "C:\Users\eugen\OneDrive\Рабочий стол\home assistant"
-powershell -ExecutionPolicy Bypass -File deploy\push.ps1          # IP и ключ можно переопределить: -Ip … -Key …
-```
-Перед запуском **остановите локального бота** — два поллера с одним токеном конфликтуют.
+* reg.ru, KVM, 1 vCPU / 2 ГБ RAM / 10 ГБ SSD, **Ubuntu 26.04.1 LTS** (Python 3.14 — подходит, SDK требует ≥3.10), IP `79.174.85.163`.
+* Подключение: `ssh -i "$env:USERPROFILE\.ssh\home_assistant_ssh" root@79.174.85.163` (вход по паролю отключён: `/etc/ssh/sshd_config.d/00-hardening.conf`).
+* Приложение: `/opt/home-assistant` (venv `.venv/`), данные: `/opt/home-assistant/dsh-home` (сессии), `data/` (SQLite: чаты, напоминания, usage), `logs/`, `workspace/` (память агента). Пользователь `assistant`.
+* systemd: `tg-assistant.service` (`Restart=always`, `OnFailure=tg-assistant-alert.service`), таймеры `tg-health-check.timer` (10 мин) и `tg-pin-check.timer` (сутки). Юниты обновляются скриптом `deploy/install_units.sh` при каждом деплое.
+* Swap 1 ГБ (`/swapfile`, создаёт `install.sh`).
 
-Вручную:
-```sh
-# на своём ПК — если проект в git
-ssh root@<VPS_IP> 'git clone <repo-url> /opt/home-assistant'
-# или скопировать каталог
-scp -r ./home-assistant root@<VPS_IP>:/opt/home-assistant
-```
-`.env` с секретами приезжает вместе с архивом; windows-пути `DSH_HOME`/`DB_PATH` в нём `install.sh` комментирует — на сервере используются пути по умолчанию.
+## Деплой (GitHub Actions, `.github/workflows/deploy.yml`)
 
-## 3. Установить
-```sh
-ssh root@<VPS_IP>
-cd /opt/home-assistant && sudo bash deploy/install.sh
-```
-Скрипт поставит Python-зависимости (включая `deepseek-harness-sdk` с собственным рантаймом `dsh`), создаст `dsh-home/`, `.env` из примера, пользователя `assistant` и сервис `tg-assistant`.
+**Пуш в `main` → тесты (pytest) → деплой → уведомление в топик monitoring.** Коммиты, меняющие только `*.md`/`docs/**`, деплой не запускают. Ручной запуск — кнопка **Run workflow** (например, после правки `.env` на сервере — код не меняется, но рестарт нужен). Откат: `git revert` + push.
 
-## 4. Заполнить `.env`
-```sh
-nano /opt/home-assistant/.env   # TELEGRAM_BOT_TOKEN, ALLOWED_USER_IDS, GROUP_CHAT_ID, DEFAULT_CHAT_ID, ZAI_API_KEY
-systemctl restart tg-assistant
-journalctl -u tg-assistant -f   # строки «Агент DSH готов» и «Бот @… запущен»
-```
-Как получить каждый id — в корневом README (раздел «Первый запуск»).
+Секреты/variables репозитория (Settings → Secrets and actions):
+* secret `VPS_HOST` = IP; `SSH_PRIVATE_KEY` = приватный ключ деплой-пользователя; `REPO_URL` = `git@github.com:Eugene571/home-assistant.git`.
+* secret `TELEGRAM_BOT_TOKEN` (токен бота для уведомлений CI); variables `TELEGRAM_MONITOR_CHAT`, `TELEGRAM_MONITOR_TOPIC` (топик monitoring); optional variable `NOTIFY_SUCCESS=0` — без ✅-сообщений.
+* Доступ сервера к приватному репо — **Deploy key** (`home-assistant-vps`, read-only); ключ генерируется сам при первом деплое (`deploy/remote.sh` печатает публичную часть).
 
-## 5. Проверить строку профиля для отключения shell
-```sh
-cd /opt/home-assistant && export DSH_HOME=$PWD/dsh-home
-.venv/bin/dsh --profile sdk --dump-config | grep -E 'tool-(bash|pwsh)'
-```
-Если id строк отличаются от `tool-bash` / `tool-pwsh`, поправьте `dsh/patches/assistant.yml.tmpl` и перезапустите сервис.
+Что делает `remote.sh` на сервере: clone (первый раз) → `git reset --hard origin/main` → `pip install -e ".[search]"` (extra `[proxy]` при наличии `TELEGRAM_PROXY` в `.env`) → `install_units.sh` → `systemctl restart tg-assistant` → status. `.env` на сервере деплой **не трогает**.
 
-## 6. Смотреть сессии в браузере (необязательно)
+Запасной путь без CI: `deploy/push.ps1` (упаковка + scp + `install.sh`). Первичная установка: `sudo bash deploy/install.sh` — apt-пакеты, swap, venv, `dsh-home`, юниты, сервис.
+
+## Смена модели агента
+
+Модель и reasoning задают два места: `.env` на сервере (`ZAI_MODEL`, `REASONING_EFFORT`) и список моделей в `dsh/patches/assistant.yml.tmpl`. Сейчас: `glm-5.3-flash` / `low`. Процедура: правите обе стороны → push (автодеплой обновит шаблон) → перезапуск. Быстро только модель: `deploy/set_model_flash.sh` (sed `.env` + restart). Боевые значения — `glm-5.3-flash` / `low`; тяжёлые задачи — `glm-5.4` / `high`.
+
+## Мониторинг
+
+Уведомления в топик `monitoring` (адреса в `.env`: `MONITOR_CHAT_ID`, `MONITOR_TOPIC_ID`; их проставляет `deploy/fix_monitor_env.sh`). Источники и настройка CI-notify — в корневом README (раздел «Мониторинг»). Ручной алерт: `bash /opt/home-assistant/deploy/alert.sh "текст"`.
+
+## Блокировка Telegram хостером (важно!)
+
+reg.ru режет исходящие к диапазонам Telegram на пограничном маршрутизаторе (трассировка обрывается на хопе `195.22.214.135` с `!H`; IPv6 у тарифа нет). Фильтр неполный: `149.154.167.220:443` пропускает — там настоящий Bot API (сертификат `CN=api.telegram.org`).
+
+* **Обход:** `deploy/pin_telegram_ip.sh` закрепляет рабочий IP в `/etc/hosts` (бэкап `/etc/hosts.bak.*`), перезапускает бота и ставит таймер `tg-pin-check.timer` — раз в сутки и после загрузки проверяет закреплённый IP, при смерти подбирает другой. **Если `/etc/hosts` сломают или пересоздадут сервер — выполнить скрипт заново**, иначе бот будет в вечных рестартах.
+* **Диагностика:** `check_telegram.sh` (DNS, файрвол, TCP по IP, трассировка), `check_telegram2.sh` (TLS/HTTPS к кандидатам).
+* Если все IP перестанут отвечать: тикет в reg.ru, `TELEGRAM_PROXY` в `.env` (+ extra `[proxy]`), либо смена площадки. WARP (`warp_proxy.sh`) пробовалcя — туннель reg.ru блокирует; оставлен как справка.
+
+## Диагностика сервера
+
+* Живой бот: `systemctl is-active tg-assistant` + `journalctl -u tg-assistant -f` (строки «Агент DSH готов», «Бот @… запущен»).
+* Хвост лога приложения: `/opt/home-assistant/logs/assistant.log` (дублирует journald-строки приложения).
+* Timeline сессий DSH: `scripts/dump_session.py /opt/home-assistant/dsh-home/sessions/**/session.v4.jsonl.zstd`.
+* Квота z.ai: провайдер usage-эндпоинта не публикует (пробовали 22 пути — `probe_zai_usage*.sh`); учёт локальный — `/quota` в чате.
+* `.env`-странности: `diag_env.sh`, `fix_monitor_env.sh` (история: PowerShell/sed записали `\n` литерально — починено отдельным скриптом).
+* Проверка профиля (отключение shell): `cd /opt/home-assistant && .venv/bin/dsh --profile sdk --dump-config | grep -E 'tool-(bash|pwsh)'`.
+
+## Смотреть сессии в браузере (необязательно)
+
 Веб-UI DSH работает с тем же `DSH_HOME` и не мешает боту:
 ```sh
-ssh -L 3080:127.0.0.1:3080 root@<VPS_IP>   # на своём ПК
+ssh -L 3080:127.0.0.1:3080 root@79.174.85.163   # на своём ПК
 # на сервере: cd /opt/home-assistant && .venv/bin/dsh --profile web --port 3080
 ```
-Откройте напечатанный URL с токеном на своём ПК.
 
-## Обновление
-```sh
-cd /opt/home-assistant && git pull && .venv/bin/pip install -e ".[search]" && systemctl restart tg-assistant
-```
+## Обновления и бэкапы
 
-## Блокировка Telegram хостером (reg.ru)
-Сети reg.ru режут исходящие к диапазонам Telegram на своём пограничном маршрутизаторе (трассировка обрывается на хопе `195.22.214.135` с `!H`), но фильтр неполный: `149.154.167.220:443` пропускает — там настоящий Bot API (сертификат `CN=api.telegram.org`).
-* Диагностика: `bash deploy/check_telegram.sh` (DNS, файрвол, TCP по IP, трассировка) и `bash deploy/check_telegram2.sh` (TLS/HTTPS к кандидатам).
-* Обход: `bash deploy/pin_telegram_ip.sh` — подбирает рабочий IP, закрепляет в `/etc/hosts` (бэкоп в `/etc/hosts.bak.*`), перезапускает бота и ставит таймер `tg-pin-check.timer` (проверка раз в сутки и после загрузки; если IP умрёт — подберёт другой).
-* Если ни один IP не отвечает: тикет в reg.ru, прокси (`TELEGRAM_PROXY` в `.env`), или другая площадка.
+Обновление кода — просто `git push` (автодеплой). Ручное: `cd /opt/home-assistant && git pull && .venv/bin/pip install -e ".[search]" && systemctl restart tg-assistant`.
 
-## Бэкапы
-`/opt/home-assistant/.env`, `data/` (SQLite), `dsh-home/` (сессии JSONL, профиль), `workspace/` (память агента).
+Бэкапить: `.env`, `data/` (SQLite), `dsh-home/` (сессии JSONL, профиль), `workspace/` (память агента). Ключи SSH (`~/.ssh/home_assistant_ssh*`) — на ПК.
