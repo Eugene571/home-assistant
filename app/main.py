@@ -104,7 +104,7 @@ async def main() -> None:
         bot_username=me.username or "",
         agent_enabled=agent_ok,
     )
-    scheduler = ReminderScheduler(reminders, send=_make_sender(bot, zone))
+    scheduler = ReminderScheduler(reminders, send=_make_sender(bot, zone), zone=zone)
     await scheduler.start()
     await monitor.startup_report(bot)  # алерт, если прошлый процесс не завершился чисто
     monitor.start_digest(bot, reminders)

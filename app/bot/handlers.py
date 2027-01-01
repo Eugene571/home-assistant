@@ -18,6 +18,7 @@ from app.bot.images import prepare_image, save_inbox
 from app.bot.outbound import md_to_html, send_long
 from app.bot.typing import Typing
 from app.context import Context
+from app.reminders.recurrence import describe_rrule
 from app.reminders.parse import ParseError, parse_reminder
 from app.timeutil import fmt_local
 
@@ -32,7 +33,7 @@ DOC_UNSUPPORTED = "Документы пока не умею читать — а
 HELP = (
     "🧑‍💻 <b>Команды</b>\n"
     "/new — начать новый диалог (общий для чата)\n"
-    "/remind &lt;когда&gt; &lt;текст&gt; — напомнить: 15:00, 1h30m, завтра 9:00, вт 10:00\n"
+    "/remind &lt;когда&gt; &lt;текст&gt; — напомнить: 15:00, 1h30m, завтра 9:00, каждый месяц 23 12:00\n"
     "/reminders — список напоминаний\n"
     "/quota — остаток квоты z.ai (5-часовое окно и 7 дней)\n"
     "/cancel &lt;№ или слово из текста&gt; — отменить напоминание\n"
@@ -170,12 +171,15 @@ async def cmd_remind(m: Message, command: CommandObject, ctx: Context) -> None:
     if not ctx.admission.decide(m).allowed:
         return
     try:
-        due, text = parse_reminder(command.args, datetime.now(ctx.zone), ctx.zone)
+        due, text, rrule = parse_reminder(command.args, datetime.now(ctx.zone), ctx.zone)
     except ParseError as e:
         await m.reply(f"⚠️ {html.escape(str(e))}")
         return
-    rid = ctx.reminders.add(m.chat.id, _thread_id(m), due, text, created_by=m.from_user.full_name)
-    await m.reply(f"⏰ Напомню {fmt_local(due, ctx.zone, with_year=True)}: {html.escape(text)} (№{rid})")
+    rid = ctx.reminders.add(m.chat.id, _thread_id(m), due, text, created_by=m.from_user.full_name, rrule=rrule)
+    reply = f"⏰ Напомню {fmt_local(due, ctx.zone, with_year=True)}: {html.escape(text)} (№{rid})"
+    if rrule and (d := describe_rrule(rrule)):
+        reply += f"\n🔁 Повтор: {d}"
+    await m.reply(reply)
 
 
 @router.message(Command("reminders"))

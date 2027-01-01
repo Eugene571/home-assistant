@@ -23,12 +23,13 @@ GitHub Actions ── push в main → pytest → SSH-деплой → systemctl
 | `/start`, `/help` | справка; `/start` в личке показывает ваш `user_id` и `chat_id` |
 | `/new` | новая сессия DSH для чата/топика (общая для обоих участников) |
 | `/remind 15:00 купить хлеб` | напоминание без LLM: `15:00`, `1h30m`, `45m`, `завтра 9:00`, `вт 10:00`, `31.12 12:00` |
-| `/reminders` | список активных напоминаний |
+| `/remind каждый месяц 23 12:00 пополнить VPS` | повторяющееся: `каждый месяц 23 [12:00]`, `каждый год 02.11 [12:00]` |
+| `/reminders` | список активных напоминаний (🔁 — повторяющиеся) |
 | `/cancel 12` / `/cancel хлеб` | отменить по номеру или по слову |
 | `/quota` | остаток квоты z.ai: 5-часовое окно и 7 дней (бар + проценты после первой калибровки) |
 | `/status` | состояние: агент, очередь чата, uptime, сессия, напоминания, `chat_id` |
 
-Естественный язык («напомни завтра в три позвонить маме») понимает агент через MCP-инструмент `create_reminder`; «отмени про хлеб» — через `cancel_reminder`.
+Естественный язык («напомни завтра в три позвонить маме», «напоминай каждый месяц 23-го про VPS») понимает агент через MCP-инструмент `create_reminder` (повторы — параметр `rrule`: `monthly:23` / `yearly:11-02`); «отмени про хлеб» — через `cancel_reminder`.
 
 ## Поведение в чате
 
@@ -111,7 +112,7 @@ pip install -e ".[dev]" && pytest
 app/            бот: main.py, config.py, context.py, db.py, monitor.py, timeutil.py
   bot/          admission.py, handlers.py, outbound.py, typing.py, images.py
   agent/        harness.py (SDK-обёртка), sessions.py, usage.py (квота)
-  reminders/    parse.py, store.py, scheduler.py
+  reminders/    parse.py, store.py, scheduler.py, recurrence.py (monthly/yearly)
 mcp_tools/      server.py (FastMCP: напоминания, web_search/fetch), search.py
 dsh/            patches/assistant.yml.tmpl, persona/AGENTS.md
 workspace/      cwd агента: memory/notes.md, inbox/, AGENTS.md (генерируется)
@@ -120,5 +121,5 @@ deploy/         install.sh, remote.sh, install_units.sh, alert*.sh, health_check
                 pin_telegram_ip.sh, check_telegram*.sh, set_model_flash.sh, warp_proxy.sh (запасной),
                 push.ps1, tg-assistant.service, tg-*.{service,timer}, README.md
 .github/workflows/deploy.yml      CI: test → deploy → notify
-tests/          unittest: parse, outbound, admission, monitor, usage
+tests/          unittest: parse, recurrence, scheduler, outbound, admission, monitor, usage
 ```

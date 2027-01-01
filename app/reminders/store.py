@@ -13,10 +13,13 @@ class ReminderStore:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
 
-    def add(self, chat_id: int, thread_id: int | None, due_at: datetime, text: str, created_by: str | None = None) -> int:
+    def add(
+        self, chat_id: int, thread_id: int | None, due_at: datetime, text: str,
+        created_by: str | None = None, rrule: str | None = None,
+    ) -> int:
         cur = self.conn.execute(
-            "INSERT INTO reminders(chat_id, thread_id, due_at, text, created_by, created_at) VALUES (?,?,?,?,?,?)",
-            (int(chat_id), int(thread_id or 0), to_utc_iso(due_at), text.strip()[:1000], created_by, to_utc_iso(now_utc())),
+            "INSERT INTO reminders(chat_id, thread_id, due_at, text, created_by, created_at, rrule) VALUES (?,?,?,?,?,?,?)",
+            (int(chat_id), int(thread_id or 0), to_utc_iso(due_at), text.strip()[:1000], created_by, to_utc_iso(now_utc()), rrule),
         )
         self.conn.commit()
         return int(cur.lastrowid)
@@ -73,4 +76,7 @@ class ReminderStore:
         rows = list(rows)
         if not rows:
             return "Активных напоминаний нет."
-        return "\n".join(f"{r['id']}. {fmt_local(parse_iso(r['due_at']), zone, with_year=True)} — {r['text']}" for r in rows)
+        return "\n".join(
+            f"{r['id']}. {fmt_local(parse_iso(r['due_at']), zone, with_year=True)} — {'🔁 ' if r['rrule'] else ''}{r['text']}"
+            for r in rows
+        )

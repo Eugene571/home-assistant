@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS reminders (
   created_by  TEXT,
   status      TEXT    NOT NULL DEFAULT 'active',  -- active | sent | cancelled | expired
   created_at  TEXT    NOT NULL,
-  sent_at     TEXT
+  sent_at     TEXT,
+  rrule       TEXT                -- повтор: 'monthly:23' | 'yearly:11-02' (см. app/reminders/recurrence.py)
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(status, due_at);
 
@@ -52,4 +53,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(SCHEMA)
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(reminders)")}
+    if "rrule" not in cols:  # миграция старой базы (roadmap: повторяющиеся напоминания)
+        conn.execute("ALTER TABLE reminders ADD COLUMN rrule TEXT")
+        conn.commit()
     return conn

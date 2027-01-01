@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.db import connect  # noqa: E402
+from app.reminders.recurrence import describe_rrule, normalize_rrule  # noqa: E402
 from app.reminders.store import ReminderStore  # noqa: E402
 from app.timeutil import fmt_local, parse_iso  # noqa: E402
 from mcp.server.fastmcp import FastMCP  # noqa: E402
@@ -77,12 +78,14 @@ def _target(chat_id: int | None) -> int | None:
 
 
 @mcp.tool()
-async def create_reminder(when: str, text: str, chat_id: int | None = None) -> str:
+async def create_reminder(when: str, text: str, chat_id: int | None = None, rrule: str | None = None) -> str:
     """Создать напоминание, которое бот пришлёт в чат Telegram в указанное время.
 
     when — абсолютное время ISO 8601 с зоной (например 2026-12-26T15:00:00+03:00) или относительное (+90m, +2h, +1d).
     «Сейчас» берите из заголовка сообщения; часовой пояс пользователей Europe/Moscow.
     chat_id — id чата из заголовка сообщения (chat_id=...); если не указан, используется чат по умолчанию.
+    rrule — повтор: "monthly:23" (каждый месяц 23-го) или "yearly:11-02" (каждый год 2 ноября);
+    when при этом — ближайшее срабатывание. Без rrule напоминание одноразовое.
     """
     now = datetime.now(ZONE)
     try:
@@ -91,11 +94,18 @@ async def create_reminder(when: str, text: str, chat_id: int | None = None) -> s
         return f"Ошибка: не понял время «{when}». Сейчас {_now_str()}. Используйте ISO 8601 с зоной (+03:00) или +90m."
     if due <= now:
         return f"Ошибка: время в прошлом. Сейчас {_now_str()}."
+    try:
+        rrule = normalize_rrule(rrule)
+    except ValueError as e:
+        return f"Ошибка: {e}. Форматы: monthly:23 (каждый месяц 23-го), yearly:11-02 (каждый год 2 ноября)."
     target = _target(chat_id)
     if target is None:
         return "Ошибка: не указан chat_id и нет чата по умолчанию."
-    rid = store.add(target, 0, due, text, created_by="agent")
-    return f"Напоминание №{rid} создано на {fmt_local(due, ZONE, True)} (Europe/Moscow)."
+    rid = store.add(target, 0, due, text, created_by="agent", rrule=rrule)
+    msg = f"Напоминание №{rid} создано на {fmt_local(due, ZONE, True)} (Europe/Moscow)."
+    if rrule:
+        msg += f" Повтор: {describe_rrule(rrule)}."
+    return msg
 
 
 @mcp.tool()
@@ -107,7 +117,13 @@ async def list_reminders(chat_id: int | None = None) -> str:
     rows = store.active(target)
     if not rows:
         return "Активных напоминаний нет."
-    return "\n".join(f"{r['id']}. {fmt_local(parse_iso(r['due_at']), ZONE, True)} — {r['text']}" for r in rows)
+    lines = []
+    for r in rows:
+        line = f"{r['id']}. {fmt_local(parse_iso(r['due_at']), ZONE, True)} — {r['text']}"
+        if r["rrule"]:
+            line += f" (🔁 {describe_rrule(r['rrule'])})"
+        lines.append(line)
+    return "\n".join(lines)
 
 
 @mcp.tool()
